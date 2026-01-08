@@ -1,0 +1,828 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Dustbin Monitoring Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.0/papaparse.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" />
+    <style>
+        .animate-pulse-custom {
+            animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: .5; }
+        }
+        .chart-container {
+            position: relative;
+            height: 300px;
+            width: 100%;
+        }
+        .tooltip {
+            position: absolute;
+            display: none;
+            background: rgba(0, 0, 0, 0.8);
+            color: white;
+            padding: 5px;
+            border-radius: 5px;
+            font-size: 12px;
+            z-index: 100;
+        }
+    </style>
+</head>
+<body class="bg-gray-100">
+    <nav class="bg-gray-800 text-white p-4">
+        <div class="container mx-auto flex justify-between items-center">
+            <div class="flex items-center space-x-4">
+                <i class="fas fa-trash-alt text-2xl"></i>
+                <div>
+                    <h1 class="text-xl font-bold">Smart Dustbin Dashboard</h1>
+                    <p class="text-sm text-gray-300">Campus Waste Management System</p>
+                </div>
+            </div>
+            <div class="flex items-center space-x-4">
+                <div class="relative" id="notificationBell">
+                    <i class="fas fa-bell text-xl cursor-pointer"></i>
+                    <span id="notificationCount" class="absolute -top-2 -right-2 bg-red-500 text-xs rounded-full h-5 w-5 flex items-center justify-center">0</span>
+                </div>
+                <button onclick="toggleDarkMode()" class="p-2 rounded-full hover:bg-gray-700">
+                    <i class="fas fa-moon" id="darkModeIcon"></i>
+                </button>
+                <button onclick="exportData()" class="bg-blue-500 px-4 py-2 rounded hover:bg-blue-600 transition">
+                    <i class="fas fa-download mr-2"></i>Export Data
+                </button>
+            </div>
+        </div>
+    </nav>
+    
+    <div class="container mx-auto px-4 py-8">
+        <!-- Dashboard Stats -->
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
+            <div class="bg-white p-4 rounded-lg shadow-md">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-gray-500">Total Bins</p>
+                        <h3 class="text-2xl font-bold" id="totalBinsCount">0</h3>
+                    </div>
+                    <i class="fas fa-trash text-3xl text-blue-500"></i>
+                </div>
+            </div>
+            <div class="bg-white p-4 rounded-lg shadow-md">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-gray-500">Critical Bins</p>
+                        <h3 class="text-2xl font-bold text-red-500" id="criticalBinsCount">0</h3>
+                    </div>
+                    <i class="fas fa-exclamation-triangle text-3xl text-red-500"></i>
+                </div>
+            </div>
+            <div class="bg-white p-4 rounded-lg shadow-md">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-gray-500">Cleaned Today</p>
+                        <h3 class="text-2xl font-bold text-green-500" id="cleanedTodayCount">0</h3>
+                    </div>
+                    <i class="fas fa-broom text-3xl text-green-500"></i>
+                </div>
+            </div>
+            <div class="bg-white p-4 rounded-lg shadow-md">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-gray-500">Efficiency Rate</p>
+                        <h3 class="text-2xl font-bold text-purple-500" id="efficiencyRate">0%</h3>
+                    </div>
+                    <i class="fas fa-chart-line text-3xl text-purple-500"></i>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Grid Layout -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- Main Content Area -->
+            <div class="lg:col-span-2">
+                <h2 class="text-xl font-semibold mb-4">Bin Status Overview</h2>
+                <div id="binGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                    <!-- Bin cards will be dynamically inserted here -->
+                </div>
+            </div>
+
+            <!-- Sidebar -->
+            <div class="space-y-6">
+                <!-- Analytics Charts -->
+                <div class="bg-white p-4 rounded-lg shadow">
+                    <h2 class="text-xl font-semibold mb-4">Fill Level Distribution</h2>
+                    <div class="chart-container">
+                        <canvas id="fillLevelChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Active Alerts Panel -->
+                <div class="bg-white p-4 rounded-lg shadow">
+                    <h2 class="text-xl font-semibold mb-4 text-red-600">
+                        <i class="fas fa-exclamation-circle mr-2"></i>Active Alerts
+                    </h2>
+                    <div id="activeAlerts" class="space-y-2">
+                        <!-- Alerts will be dynamically inserted here -->
+                    </div>
+                </div>
+
+                <!-- Usage Ranking -->
+                <div class="bg-white p-4 rounded-lg shadow">
+                    <h2 class="text-xl font-semibold mb-4">
+                        <i class="fas fa-trophy mr-2"></i>Usage Ranking
+                    </h2>
+                    <div id="binRanking" class="space-y-2">
+                        <!-- Rankings will be dynamically inserted here -->
+                    </div>
+                </div>
+
+                <!-- Historical Data Chart -->
+                <div class="bg-white p-4 rounded-lg shadow">
+                    <h2 class="text-xl font-semibold mb-4">Weekly Activity</h2>
+                    <div class="chart-container">
+                        <canvas id="weeklyActivityChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Daily Report Section -->
+                <div class="bg-white p-4 rounded-lg shadow">
+                    <h2 class="text-xl font-semibold mb-4">
+                        <i class="fas fa-file-alt mr-2"></i>Daily Report
+                    </h2>
+                    <button id="generateReport" class="w-full bg-blue-500 text-white py-2 px-4 rounded hover:bg-blue-600 transition">
+                        <i class="fas fa-sync-alt mr-2"></i>Generate Report
+                    </button>
+                    <div id="reportArea" class="mt-4 hidden">
+                        <!-- Report will be dynamically inserted here -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notification Panel -->
+    <div id="notificationPanel" class="fixed right-4 top-20 w-80 bg-white rounded-lg shadow-lg hidden">
+        <div class="p-4 border-b">
+            <h3 class="font-bold">Notifications</h3>
+        </div>
+        <div id="notificationList" class="max-h-96 overflow-y-auto">
+            <!-- Notifications will be dynamically inserted here -->
+        </div>
+    </div>
+
+    <!-- Weather Widget -->
+    <div id="weatherWidget" class="fixed bottom-4 right-4 bg-white p-4 rounded-lg shadow-lg">
+        <div class="flex items-center space-x-4">
+            <i id="weatherIcon" class="fas fa-sun text-2xl text-yellow-500"></i>
+            <div>
+                <p id="temperature" class="font-bold">--°C</p>
+                <p id="weatherDesc" class="text-sm text-gray-600">Loading...</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal for Reports -->
+    <div id="reportModal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center">
+        <div class="bg-white p-6 rounded-lg max-w-2xl w-full mx-4">
+            <h2 class="text-2xl font-bold mb-4">Daily Report</h2>
+            <div id="modalContent" class="space-y-4">
+                <!-- Modal content will be dynamically inserted here -->
+            </div>
+            <button onclick="closeModal()" class="mt-4 bg-gray-500 text-white py-2 px-4 rounded hover:bg-gray-600 transition">
+                Close
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // Theme Management
+        const darkMode = {
+            enabled: false,
+            toggle() {
+                this.enabled = !this.enabled;
+                document.documentElement.classList.toggle('dark');
+                document.getElementById('darkModeIcon').classList.toggle('fa-sun');
+                document.getElementById('darkModeIcon').classList.toggle('fa-moon');
+                localStorage.setItem('darkMode', this.enabled);
+            },
+            init() {
+                if (localStorage.getItem('darkMode') === 'true') {
+                    this.toggle();
+                }
+            }
+        };
+
+        // Utility functions
+        const formatDate = (date) => {
+            return new Date(date).toLocaleString('en-US', {
+                month: 'short',
+                day: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit'
+            });
+        };
+
+        const formatNumber = (num) => {
+            return num.toLocaleString('en-US', { maximumFractionDigits: 1 });
+        };
+
+        // Global variables
+        let binsCleanedToday = 0;
+        
+        // Analytics data structure
+        const analytics = {
+            weeklyData: Array(7).fill(0),
+            notifications: [],
+            historicalFillLevels: {},
+            weatherData: null
+        };
+
+        // Initialize dustbin data with more metadata
+        const locations = [
+            { name: "Library Entrance", category: "Academic", floor: "Ground" },
+            { name: "Cafeteria", category: "Food", floor: "Ground" },
+            { name: "Hostel Block A", category: "Residential", floor: "Ground" },
+            { name: "Admin Block", category: "Administrative", floor: "First" },
+            { name: "Engineering Wing", category: "Academic", floor: "Second" },
+            { name: "Sports Complex", category: "Recreation", floor: "Ground" },
+            { name: "Student Center", category: "Common", floor: "First" },
+            { name: "Parking Lot", category: "Outdoor", floor: "Ground" },
+            { name: "Science Block", category: "Academic", floor: "Third" },
+            { name: "Arts Building", category: "Academic", floor: "Second" },
+            { name: "Main Gate", category: "Outdoor", floor: "Ground" },
+            { name: "Auditorium", category: "Event", floor: "Ground" },
+            { name: "Computer Lab", category: "Academic", floor: "First" },
+            { name: "Faculty Lounge", category: "Staff", floor: "Second" },
+            { name: "Research Center", category: "Academic", floor: "Fourth" }
+        ];
+
+        const bins = locations.map((loc, index) => ({
+            id: `B-${(index + 101).toString()}`,
+            location: loc.name,
+            category: loc.category,
+            floor: loc.floor,
+            fillLevel: Math.floor(Math.random() * 100),
+            status: 'Filling',
+            lastCleaned: new Date(Date.now() - Math.random() * 24 * 60 * 60 * 1000),
+            fillCount: Math.floor(Math.random() * 50),
+            fullSince: null,
+            maintenanceHistory: [],
+            errorLog: [],
+            averageFillRate: Math.random() * 5 + 1, // % per hour
+            capacity: 100, // liters
+            batteryLevel: Math.floor(Math.random() * 30 + 70), // 70-100%
+            temperature: Math.floor(Math.random() * 10 + 20), // 20-30°C
+            humidity: Math.floor(Math.random() * 30 + 40), // 40-70%
+            lastMaintenance: new Date(Date.now() - Math.random() * 30 * 24 * 60 * 60 * 1000),
+            needsMaintenance: false
+        }));
+
+        // Chart initialization
+        let fillLevelChart, weeklyActivityChart;
+
+        const initializeCharts = () => {
+            // Fill Level Distribution Chart
+            const fillCtx = document.getElementById('fillLevelChart').getContext('2d');
+            fillLevelChart = new Chart(fillCtx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Empty (0-30%)', 'Moderate (31-70%)', 'High (71-90%)', 'Critical (>90%)'],
+                    datasets: [{
+                        data: [0, 0, 0, 0],
+                        backgroundColor: ['#10B981', '#FBBF24', '#F97316', '#EF4444']
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: {
+                            position: 'bottom'
+                        }
+                    }
+                }
+            });
+
+            // Weekly Activity Chart
+            const weeklyCtx = document.getElementById('weeklyActivityChart').getContext('2d');
+            weeklyActivityChart = new Chart(weeklyCtx, {
+                type: 'line',
+                data: {
+                    labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+                    datasets: [{
+                        label: 'Average Fill Level',
+                        data: analytics.weeklyData,
+                        borderColor: '#6366F1',
+                        tension: 0.4,
+                        fill: true
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            max: 100
+                        }
+                    }
+                }
+            });
+        };
+
+        // Update bin status with enhanced monitoring
+        const updateBinStatus = (bin) => {
+            const oldStatus = bin.status;
+            
+            // Update status based on fill level
+            if (bin.fillLevel >= 90 && bin.status !== 'Pending Pickup') {
+                bin.status = 'Full';
+                if (!bin.fullSince) {
+                    bin.fullSince = new Date();
+                    addNotification(`Bin ${bin.id} is now full at ${bin.location}`);
+                }
+            } else if (bin.fillLevel < 10) {
+                bin.status = 'Empty';
+            } else if (bin.fillLevel < 90) {
+                bin.status = 'Filling';
+            }
+
+            // Check for maintenance needs
+            const daysSinceLastMaintenance = (new Date() - new Date(bin.lastMaintenance)) / (1000 * 60 * 60 * 24);
+            if (daysSinceLastMaintenance > 30 && !bin.needsMaintenance) {
+                bin.needsMaintenance = true;
+                addNotification(`Bin ${bin.id} requires routine maintenance check`);
+            }
+
+            // Monitor fill rate anomalies
+            const currentFillRate = bin.fillLevel - (analytics.historicalFillLevels[bin.id]?.lastLevel || 0);
+            if (Math.abs(currentFillRate) > bin.averageFillRate * 2) {
+                addNotification(`Unusual fill rate detected for bin ${bin.id}`);
+            }
+
+            // Update historical data
+            analytics.historicalFillLevels[bin.id] = {
+                lastLevel: bin.fillLevel,
+                timestamp: new Date()
+            };
+
+            // Check for potential sensor errors
+            if (bin.fillLevel < 0 || bin.fillLevel > 100) {
+                bin.errorLog.push({
+                    timestamp: new Date(),
+                    error: 'Invalid fill level reading',
+                    value: bin.fillLevel
+                });
+                addNotification(`Sensor error detected in bin ${bin.id}`);
+            }
+
+            // Update efficiency metrics if status changed
+            if (oldStatus !== bin.status) {
+                updateEfficiencyMetrics();
+            }
+        };
+
+        // Notification System
+        const addNotification = (message) => {
+            const notification = {
+                id: Date.now(),
+                message,
+                timestamp: new Date(),
+                read: false
+            };
+            analytics.notifications.unshift(notification);
+            updateNotificationUI();
+        };
+
+        const updateNotificationUI = () => {
+            const unreadCount = analytics.notifications.filter(n => !n.read).length;
+            document.getElementById('notificationCount').textContent = unreadCount;
+            
+            const notificationList = document.getElementById('notificationList');
+            notificationList.innerHTML = analytics.notifications
+                .slice(0, 10)
+                .map(notification => `
+                    <div class="p-3 border-b ${notification.read ? 'bg-gray-50' : 'bg-blue-50'}">
+                        <p class="text-sm">${notification.message}</p>
+                        <p class="text-xs text-gray-500 mt-1">${formatDate(notification.timestamp)}</p>
+                    </div>
+                `).join('');
+        };
+
+        // Data Export Function
+        const exportData = () => {
+            const exportData = {
+                bins: bins.map(bin => ({
+                    ...bin,
+                    lastCleaned: bin.lastCleaned.toISOString(),
+                    lastMaintenance: bin.lastMaintenance.toISOString(),
+                    maintenanceHistory: bin.maintenanceHistory.map(h => ({
+                        ...h,
+                        date: h.date.toISOString()
+                    }))
+                })),
+                analytics: {
+                    ...analytics,
+                    notifications: analytics.notifications.map(n => ({
+                        ...n,
+                        timestamp: n.timestamp.toISOString()
+                    }))
+                }
+            };
+
+            const csv = Papa.unparse(exportData.bins);
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.setAttribute('hidden', '');
+            a.setAttribute('href', url);
+            a.setAttribute('download', `smart-dustbin-data-${new Date().toISOString().split('T')[0]}.csv`);
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+        };
+
+        // Update efficiency metrics
+        const updateEfficiencyMetrics = () => {
+            const totalBins = bins.length;
+            const criticalBins = bins.filter(bin => bin.fillLevel > 90).length;
+            const efficiencyScore = ((totalBins - criticalBins) / totalBins * 100).toFixed(1);
+            
+            document.getElementById('totalBinsCount').textContent = totalBins;
+            document.getElementById('criticalBinsCount').textContent = criticalBins;
+            document.getElementById('cleanedTodayCount').textContent = binsCleanedToday;
+            document.getElementById('efficiencyRate').textContent = `${efficiencyScore}%`;
+        };
+
+        // Weather API simulation
+        const updateWeather = () => {
+            const weatherTypes = [
+                { icon: 'sun', desc: 'Sunny', temp: Math.floor(Math.random() * 10 + 25) },
+                { icon: 'cloud', desc: 'Cloudy', temp: Math.floor(Math.random() * 8 + 20) },
+                { icon: 'cloud-rain', desc: 'Rainy', temp: Math.floor(Math.random() * 5 + 18) }
+            ];
+            const weather = weatherTypes[Math.floor(Math.random() * weatherTypes.length)];
+            
+            document.getElementById('weatherIcon').className = `fas fa-${weather.icon} text-2xl ${
+                weather.icon === 'sun' ? 'text-yellow-500' : 'text-gray-500'
+            }`;
+            document.getElementById('temperature').textContent = `${weather.temp}°C`;
+            document.getElementById('weatherDesc').textContent = weather.desc;
+        };
+
+        // Enhanced real-time updates
+        setInterval(() => {
+            const numBinsToUpdate = Math.floor(Math.random() * 5) + 1;
+            for (let i = 0; i < numBinsToUpdate; i++) {
+                const binIndex = Math.floor(Math.random() * bins.length);
+                const bin = bins[binIndex];
+                if (bin.status !== 'Pending Pickup' && bin.fillLevel < 100) {
+                    // Simulate more realistic fill patterns
+                    const timeOfDay = new Date().getHours();
+                    let fillIncrease = Math.random() * 6 + 5;
+                    
+                    // Adjust fill rate based on time of day
+                    if (timeOfDay >= 12 && timeOfDay <= 14) fillIncrease *= 1.5; // Lunch time
+                    if (timeOfDay >= 17 && timeOfDay <= 19) fillIncrease *= 1.3; // Evening
+                    if (timeOfDay >= 23 || timeOfDay <= 5) fillIncrease *= 0.3;  // Night
+                    
+                    bin.fillLevel = Math.min(100, bin.fillLevel + fillIncrease);
+                    updateBinStatus(bin);
+                    
+                    // Simulate sensor data
+                    bin.temperature = Math.max(20, Math.min(30, bin.temperature + (Math.random() - 0.5)));
+                    bin.humidity = Math.max(40, Math.min(70, bin.humidity + (Math.random() - 0.5)));
+                    bin.batteryLevel = Math.max(0, bin.batteryLevel - 0.01);
+                }
+            }
+
+            // Update weekly analytics
+            const dayIndex = new Date().getDay();
+            analytics.weeklyData[dayIndex] = bins.reduce((acc, bin) => acc + bin.fillLevel, 0) / bins.length;
+
+            // Check for missed cleanings (2 hours simulation = 2 minutes real-time)
+            bins.forEach(bin => {
+                if (bin.fullSince && 
+                    (new Date() - bin.fullSince) > 2 * 60 * 1000 && 
+                    bin.status === 'Full') {
+                    bin.status = 'Pending Pickup';
+                    addNotification(`Missed cleaning alert for bin ${bin.id} at ${bin.location}`);
+                }
+            });
+
+            updateUI();
+            updateCharts();
+        }, 3000);
+
+        // Update charts with current data
+        const updateCharts = () => {
+            if (!fillLevelChart || !weeklyActivityChart) return;
+
+            // Update fill level distribution
+            const fillLevels = [
+                bins.filter(b => b.fillLevel <= 30).length,
+                bins.filter(b => b.fillLevel > 30 && b.fillLevel <= 70).length,
+                bins.filter(b => b.fillLevel > 70 && b.fillLevel <= 90).length,
+                bins.filter(b => b.fillLevel > 90).length
+            ];
+            fillLevelChart.data.datasets[0].data = fillLevels;
+            fillLevelChart.update();
+
+            // Update weekly activity chart
+            weeklyActivityChart.data.datasets[0].data = analytics.weeklyData;
+            weeklyActivityChart.update();
+        };
+
+        // Enhanced UI Functions
+        const getBinCardColor = (bin) => {
+            if (bin.needsMaintenance) return 'border-purple-500 bg-purple-50';
+            if (bin.fillLevel >= 90) return 'border-red-500 bg-red-50';
+            if (bin.fillLevel >= 70) return 'border-yellow-500 bg-yellow-50';
+            return 'border-green-500 bg-green-50';
+        };
+
+        const getStatusIcon = (status) => {
+            const icons = {
+                'Empty': 'fa-trash',
+                'Filling': 'fa-arrow-up',
+                'Full': 'fa-exclamation-circle',
+                'Pending Pickup': 'fa-clock',
+                'Error': 'fa-exclamation-triangle'
+            };
+            return icons[status] || 'fa-question-circle';
+        };
+
+        const createBinCard = (bin) => {
+            const colorClass = getBinCardColor(bin);
+            const statusIcon = getStatusIcon(bin.status);
+            return `
+                <div class="p-4 border-2 rounded-lg ${colorClass} hover:shadow-lg transition-all duration-300">
+                    <div class="flex justify-between items-start mb-2">
+                        <div>
+                            <div class="flex items-center space-x-2">
+                                <h3 class="font-bold">${bin.id}</h3>
+                                ${bin.needsMaintenance ? 
+                                    '<span class="text-purple-500"><i class="fas fa-wrench"></i></span>' : ''}
+                                ${bin.batteryLevel < 20 ? 
+                                    '<span class="text-red-500"><i class="fas fa-battery-quarter"></i></span>' : ''}
+                            </div>
+                            <p class="text-sm text-gray-600">${bin.location}</p>
+                            <p class="text-xs text-gray-500">${bin.category} - ${bin.floor} Floor</p>
+                        </div>
+                        <div class="flex flex-col items-end">
+                            <span class="px-2 py-1 text-sm rounded flex items-center space-x-1
+                                ${bin.status === 'Pending Pickup' ? 'bg-red-500 text-white' : 'bg-gray-200'}">
+                                <i class="fas ${statusIcon}"></i>
+                                <span>${bin.status}</span>
+                            </span>
+                        </div>
+                    </div>
+                    <div class="mb-2">
+                        <div class="w-full bg-gray-200 rounded-full h-2.5">
+                            <div class="h-2.5 rounded-full ${
+                                bin.fillLevel >= 90 ? 'bg-red-500' : 
+                                bin.fillLevel >= 70 ? 'bg-yellow-500' : 
+                                'bg-green-500'} transition-all duration-500"
+                                 style="width: ${bin.fillLevel}%"></div>
+                        </div>
+                        <div class="flex justify-between mt-1 text-sm">
+                            <span>${bin.fillLevel}% full</span>
+                            <span>~${Math.ceil(bin.capacity * (1 - bin.fillLevel/100))}L remaining</span>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2 mb-2 text-xs text-gray-600">
+                        <div>
+                            <i class="fas fa-clock mr-1"></i>
+                            Last cleaned: ${formatDate(bin.lastCleaned)}
+                        </div>
+                        <div>
+                            <i class="fas fa-temperature-high mr-1"></i>
+                            Temp: ${bin.temperature.toFixed(1)}°C
+                        </div>
+                        <div>
+                            <i class="fas fa-tint mr-1"></i>
+                            Humidity: ${bin.humidity}%
+                        </div>
+                        <div>
+                            <i class="fas fa-battery-three-quarters mr-1"></i>
+                            Battery: ${bin.batteryLevel}%
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button onclick="markAsCleaned('${bin.id}')" 
+                                class="bg-blue-500 text-white py-1 px-3 rounded hover:bg-blue-600 transition flex items-center justify-center">
+                            <i class="fas fa-broom mr-2"></i>Mark as Cleaned
+                        </button>
+                        <button onclick="schedulePickup('${bin.id}')"
+                                class="bg-gray-500 text-white py-1 px-3 rounded hover:bg-gray-600 transition flex items-center justify-center">
+                            <i class="fas fa-truck mr-2"></i>Schedule Pickup
+                        </button>
+                    </div>
+                </div>
+            `;
+        };
+
+        const updateUI = () => {
+            // Update bin grid
+            document.getElementById('binGrid').innerHTML = bins.map(createBinCard).join('');
+
+            // Update active alerts with enhanced information
+            const alertBins = bins.filter(bin => bin.fillLevel > 90 || bin.needsMaintenance);
+            document.getElementById('activeAlerts').innerHTML = alertBins.length ? 
+                alertBins.map(bin => `
+                    <div class="p-3 ${bin.needsMaintenance ? 'bg-purple-100' : 'bg-red-100'} rounded-lg mb-2 
+                                hover:shadow-md transition-all duration-300">
+                        <div class="flex justify-between items-start">
+                            <div>
+                                <strong>${bin.id}</strong> (${bin.location})
+                                <p class="text-sm text-gray-600">${bin.category} - ${bin.floor} Floor</p>
+                            </div>
+                            <span class="text-sm font-semibold ${
+                                bin.needsMaintenance ? 'text-purple-600' : 'text-red-600'
+                            }">${bin.needsMaintenance ? 'Needs Maintenance' : `${bin.fillLevel}% full`}</span>
+                        </div>
+                        <div class="mt-2 text-sm">
+                            <span class="inline-block mr-4">
+                                <i class="fas fa-clock mr-1"></i>
+                                Last Cleaned: ${formatDate(bin.lastCleaned)}
+                            </span>
+                            ${bin.batteryLevel < 20 ? `
+                                <span class="text-red-500">
+                                    <i class="fas fa-battery-quarter mr-1"></i>
+                                    Low Battery
+                                </span>
+                            ` : ''}
+                        </div>
+                    </div>
+                `).join('') :
+                '<p class="text-gray-500 text-center py-4">No active alerts</p>';
+
+            // Update rankings with enhanced statistics
+            const rankedBins = [...bins].sort((a, b) => b.fillCount - a.fillCount);
+            document.getElementById('binRanking').innerHTML = rankedBins.slice(0, 5).map((bin, index) => `
+                <div class="p-2 hover:bg-gray-50 transition-colors duration-200 ${index === 0 ? 'bg-yellow-50' : ''}">
+                    <div class="flex justify-between items-center">
+                        <div class="flex items-center space-x-2">
+                            <span class="font-bold ${index === 0 ? 'text-yellow-600' : 'text-gray-600'}">#${index + 1}</span>
+                            <div>
+                                <div class="font-medium">${bin.id} (${bin.location})</div>
+                                <div class="text-xs text-gray-500">
+                                    <i class="fas fa-recycle mr-1"></i>${bin.fillCount} cleanings
+                                </div>
+                            </div>
+                        </div>
+                        <div class="text-sm">
+                            <div class="font-bold">${formatNumber(bin.fillCount)}</div>
+                            <div class="text-xs text-gray-500">uses</div>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        };
+
+        // Enhanced bin cleaning function
+        const markAsCleaned = (binId) => {
+            const bin = bins.find(b => b.id === binId);
+            if (bin) {
+                bin.fillLevel = 0;
+                bin.status = 'Empty';
+                bin.lastCleaned = new Date();
+                bin.fillCount++;
+                bin.fullSince = null;
+                binsCleanedToday++;
+                
+                // Record maintenance
+                bin.maintenanceHistory.push({
+                    date: new Date(),
+                    action: 'Cleaned',
+                    previousFillLevel: bin.fillLevel
+                });
+
+                // Reset maintenance flag if it was set
+                if (bin.needsMaintenance) {
+                    bin.needsMaintenance = false;
+                    bin.lastMaintenance = new Date();
+                }
+
+                addNotification(`Bin ${bin.id} has been cleaned at ${bin.location}`);
+                updateUI();
+                updateCharts();
+            }
+        };
+
+        // Schedule pickup function
+        const schedulePickup = (binId) => {
+            const bin = bins.find(b => b.id === binId);
+            if (bin) {
+                addNotification(`Pickup scheduled for bin ${bin.id} at ${bin.location}`);
+                bin.status = 'Pending Pickup';
+                updateUI();
+            }
+        };
+
+        // Generate enhanced report
+        const generateReport = () => {
+            const totalBins = bins.length;
+            const missedCleanings = bins.filter(bin => bin.status === 'Pending Pickup');
+            const needsMaintenance = bins.filter(bin => bin.needsMaintenance);
+            const avgFillLevel = bins.reduce((acc, bin) => acc + bin.fillLevel, 0) / totalBins;
+            const criticalBins = bins.filter(bin => bin.fillLevel > 90).length;
+
+            const reportHTML = `
+                <div class="space-y-6">
+                    <div class="grid grid-cols-2 gap-4">
+                        <div class="p-4 bg-gray-50 rounded-lg">
+                            <h3 class="font-bold text-lg mb-2">System Status</h3>
+                            <div class="space-y-2">
+                                <p><i class="fas fa-trash mr-2"></i><strong>Total Bins:</strong> ${totalBins}</p>
+                                <p><i class="fas fa-broom mr-2"></i><strong>Cleaned Today:</strong> ${binsCleanedToday}</p>
+                                <p><i class="fas fa-chart-line mr-2"></i><strong>Average Fill Level:</strong> ${avgFillLevel.toFixed(1)}%</p>
+                                <p><i class="fas fa-exclamation-triangle mr-2"></i><strong>Critical Bins:</strong> ${criticalBins}</p>
+                            </div>
+                        </div>
+                        <div class="p-4 bg-gray-50 rounded-lg">
+                            <h3 class="font-bold text-lg mb-2">Maintenance Status</h3>
+                            <div class="space-y-2">
+                                <p><i class="fas fa-wrench mr-2"></i><strong>Needs Maintenance:</strong> ${needsMaintenance.length}</p>
+                                <p><i class="fas fa-clock mr-2"></i><strong>Missed Cleanings:</strong> ${missedCleanings.length}</p>
+                                <p><i class="fas fa-battery-half mr-2"></i><strong>Low Battery Bins:</strong> ${
+                                    bins.filter(b => b.batteryLevel < 20).length
+                                }</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    ${missedCleanings.length > 0 ? `
+                        <div class="mt-4">
+                            <h3 class="font-bold text-lg mb-2">Priority Actions Required</h3>
+                            <div class="space-y-2">
+                                ${missedCleanings.map(bin => `
+                                    <div class="p-3 bg-red-50 rounded-lg">
+                                        <strong>${bin.id}</strong> (${bin.location})
+                                        <div class="text-sm text-gray-600">
+                                            Fill Level: ${bin.fillLevel}% | Last Cleaned: ${formatDate(bin.lastCleaned)}
+                                        </div>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        </div>
+                    ` : ''}
+
+                    ${needsMaintenance.length > 0 ? `
+                        <div class="mt-4">
+                            <h3 class="font-bold text-lg mb-2">Maintenance Required</h3>
+                            <div class="space-y-2">
+                                ${needsMaintenance.map(bin => `
+                                    <div class="p-3 bg-purple-50 rounded-lg">
+                                        <strong>${bin.id}</strong> (${bin.location})
+                                        <div class="text-sm text-gray-600">
+                                            Last Maintenance: ${formatDate(bin.lastMaintenance)}
+                                        </div>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        </div>
+                    ` : ''}
+                </div>
+            `;
+
+            document.getElementById('modalContent').innerHTML = reportHTML;
+            document.getElementById('reportModal').classList.remove('hidden');
+        };
+
+        // Close modal with fade effect
+        const closeModal = () => {
+            const modal = document.getElementById('reportModal');
+            modal.classList.add('opacity-0');
+            setTimeout(() => {
+                modal.classList.add('hidden');
+                modal.classList.remove('opacity-0');
+            }, 300);
+        };
+
+        // Toggle notification panel
+        document.getElementById('notificationBell').addEventListener('click', () => {
+            const panel = document.getElementById('notificationPanel');
+            panel.classList.toggle('hidden');
+            analytics.notifications.forEach(n => n.read = true);
+            updateNotificationUI();
+        });
+
+        // Initialize everything
+        document.addEventListener('DOMContentLoaded', () => {
+            darkMode.init();
+            initializeCharts();
+            updateUI();
+            updateWeather();
+            setInterval(updateWeather, 300000); // Update weather every 5 minutes
+        });
+
+        // Event listeners
+        document.getElementById('generateReport').addEventListener('click', generateReport);
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') closeModal();
+        });
+    </script>
+</body>
+</html>
